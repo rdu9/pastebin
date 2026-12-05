@@ -1,15 +1,18 @@
-from src.celery_app import celery_app
-from src.sync import get_sync_session
-from src.db.models import Image, ImageStatus, Paste
-from sqlmodel import select, update
-from io import BytesIO
-from PIL import Image as PILImage, ImageOps, UnidentifiedImageError
-from botocore.exceptions import EndpointConnectionError
-from src.config import Config
-from src.storage import s3_internal
-import structlog
 import uuid
+from io import BytesIO
+
 import redis
+import structlog
+from botocore.exceptions import EndpointConnectionError
+from PIL import Image as PILImage
+from PIL import ImageOps, UnidentifiedImageError
+from sqlmodel import select, update
+
+from src.celery_app import celery_app
+from src.config import Config
+from src.db.models import Image, ImageStatus, Paste
+from src.storage import s3_internal
+from src.sync import get_sync_session
 
 logger = structlog.get_logger()
 
@@ -37,14 +40,11 @@ def ping() -> str:
 ## real app tasks
 
 
-@celery_app.task(
-    autoretry_for=(EndpointConnectionError,), retry_backoff=True, max_retries=5
-)
+@celery_app.task(autoretry_for=(EndpointConnectionError,), retry_backoff=True, max_retries=5)
 def process_image(image_uid: str) -> None:
 
     # set up the sync session
     with get_sync_session() as session:
-
         # fetch the image from the database and the original from garage
 
         statement = select(Image).where(Image.uid == image_uid)
@@ -136,9 +136,7 @@ def update_view_counter() -> None:
                 logger.warning("views.bad_key", key=key)
                 continue
             session.execute(
-                update(Paste)
-                .where(Paste.uid == paste_uid)
-                .values(views=Paste.views + int(count))
+                update(Paste).where(Paste.uid == paste_uid).values(views=Paste.views + int(count))
             )
             flushed += 1
         session.commit()

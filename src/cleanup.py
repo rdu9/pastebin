@@ -11,7 +11,7 @@ from src.sync import get_sync_session
 
 logger = structlog.get_logger()
 
-BATCH_SIZE = 500 
+BATCH_SIZE = 500
 
 
 def delete_expired_batch(session) -> int:
@@ -19,15 +19,13 @@ def delete_expired_batch(session) -> int:
     # fetch the uids of expired pastes
 
     statement = (
-        select(Paste.uid)
-        .where(Paste.expires_at <= datetime.now(timezone.utc))
-        .limit(BATCH_SIZE)
+        select(Paste.uid).where(Paste.expires_at <= datetime.now(timezone.utc)).limit(BATCH_SIZE)
     )
     found_pastes_uids = session.exec(statement).all()
     if not found_pastes_uids:
         return 0
 
-    # fetch the image keys 
+    # fetch the image keys
 
     statement = select(Image.object_key, Image.thumb_key).where(
         Image.paste_uid.in_(found_pastes_uids)
@@ -47,7 +45,7 @@ def delete_expired_batch(session) -> int:
             s3_internal.delete_object(Bucket=Config.S3_BUCKET, Key=thumb_key)
 
     # return the len to calculate the total
-    
+
     return len(found_pastes_uids)
 
 

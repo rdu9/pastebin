@@ -1,12 +1,12 @@
 import redis.asyncio as redis
-from src.config import Config
-
-import redis.asyncio as redis
 import structlog
+
+from src.config import Config
 
 logger = structlog.get_logger()
 
 redis_client = redis.from_url(Config.REDIS_URL, decode_responses=True)
+
 
 async def record_view(paste, viewer: str):
     try:
@@ -15,4 +15,3 @@ async def record_view(paste, viewer: str):
             await redis_client.incr(f"views:{paste.uid}")
     except redis.RedisError:
         logger.warning("views.redis_down", paste_uid=str(paste.uid))
-    

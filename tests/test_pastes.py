@@ -1,4 +1,5 @@
 from conftest import run_sql
+
 from src.db.redis import redis_client
 
 
@@ -14,9 +15,7 @@ async def test_anonymous_create_and_view(client):
 
 
 async def test_private_paste_hidden_from_others(alice, bob):
-    r = await alice.post(
-        "/api/v1/pastes/", json={"content": "secret", "visibility": "private"}
-    )
+    r = await alice.post("/api/v1/pastes/", json={"content": "secret", "visibility": "private"})
     uid = r.json()["uid"]
 
     assert (await alice.get(f"/api/v1/pastes/{uid}")).status_code == 200
@@ -64,7 +63,7 @@ async def test_raw_of_normal_paste(client):
     assert paste_content == p.text
 
 
-async def test_burn_paste_reveal_works_once(client,bob):
+async def test_burn_paste_reveal_works_once(client, bob):
     r = await client.post(
         "/api/v1/pastes/",
         json={
@@ -116,8 +115,6 @@ async def test_user_cant_delete_another_user_paste(alice, bob):
     assert (await alice.get(f"/api/v1/pastes/{paste_uid}")).status_code == 200
 
 
-
-
 async def test_view_by_someone_else_is_counted(alice, bob):
     uid = (await alice.post("/api/v1/pastes/", json={"content": "views"})).json()["uid"]
 
@@ -153,9 +150,7 @@ async def test_anonymous_view_of_anonymous_paste_is_counted(client):
 
 async def test_burn_paste_view_is_not_counted(alice, bob):
     uid = (
-        await alice.post(
-            "/api/v1/pastes/", json={"content": "views", "burn_after_reading": True}
-        )
+        await alice.post("/api/v1/pastes/", json={"content": "views", "burn_after_reading": True})
     ).json()["uid"]
 
     await bob.get(f"/api/v1/pastes/{uid}")
@@ -164,7 +159,9 @@ async def test_burn_paste_view_is_not_counted(alice, bob):
 
 
 async def test_search_finds_public_paste(client):
-    await client.post("/api/v1/pastes/", json={"content": "notes about kubernetes", "visibility": "public"})
+    await client.post(
+        "/api/v1/pastes/", json={"content": "notes about kubernetes", "visibility": "public"}
+    )
 
     r = await client.get("/api/v1/pastes/search", params={"q": "kubernetes"})
 
@@ -173,8 +170,12 @@ async def test_search_finds_public_paste(client):
 
 
 async def test_search_ignores_unlisted_and_private(alice):
-    await alice.post("/api/v1/pastes/", json={"content": "secret kubernetes", "visibility": "unlisted"})
-    await alice.post("/api/v1/pastes/", json={"content": "secret kubernetes", "visibility": "private"})
+    await alice.post(
+        "/api/v1/pastes/", json={"content": "secret kubernetes", "visibility": "unlisted"}
+    )
+    await alice.post(
+        "/api/v1/pastes/", json={"content": "secret kubernetes", "visibility": "private"}
+    )
 
     r = await alice.get("/api/v1/pastes/search", params={"q": "kubernetes"})
 
@@ -194,9 +195,13 @@ async def test_search_ignores_burn_pastes(client):
 
 async def test_search_ignores_expired_pastes(client):
     uid = (
-        await client.post("/api/v1/pastes/", json={"content": "old kubernetes", "visibility": "public"})
+        await client.post(
+            "/api/v1/pastes/", json={"content": "old kubernetes", "visibility": "public"}
+        )
     ).json()["uid"]
-    await run_sql("UPDATE pastes SET expires_at = now() - interval '1 hour' WHERE uid = :uid", uid=uid)
+    await run_sql(
+        "UPDATE pastes SET expires_at = now() - interval '1 hour' WHERE uid = :uid", uid=uid
+    )
 
     r = await client.get("/api/v1/pastes/search", params={"q": "kubernetes"})
 
@@ -205,10 +210,14 @@ async def test_search_ignores_expired_pastes(client):
 
 async def test_search_ranks_better_matches_first(client):
     once = (
-        await client.post("/api/v1/pastes/", json={"content": "redis and other things", "visibility": "public"})
+        await client.post(
+            "/api/v1/pastes/", json={"content": "redis and other things", "visibility": "public"}
+        )
     ).json()["uid"]
     many = (
-        await client.post("/api/v1/pastes/", json={"content": "redis redis redis", "visibility": "public"})
+        await client.post(
+            "/api/v1/pastes/", json={"content": "redis redis redis", "visibility": "public"}
+        )
     ).json()["uid"]
 
     r = await client.get("/api/v1/pastes/search", params={"q": "redis"})

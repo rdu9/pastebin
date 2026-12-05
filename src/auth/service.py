@@ -1,24 +1,26 @@
-from src.db.models import User, LoginSession
+import uuid
+from datetime import datetime, timedelta, timezone
+
 from fastapi import Request
-from sqlmodel.ext.asyncio.session import AsyncSession
 from fastapi.responses import JSONResponse
 from sqlmodel import select
-import uuid
+from sqlmodel.ext.asyncio.session import AsyncSession
+from starlette.concurrency import run_in_threadpool
+
 from src.config import Config
-from datetime import datetime, timedelta, timezone
+from src.db.models import LoginSession, User
+from src.errors import AlreadyExists, NotAuthenticated, NotFound
+
 from .schemas import UserCreateModel
 from .security import (
-    verify_hashed_password,
-    generate_token,
     generate_hashed_token,
+    generate_token,
     hash_password,
+    verify_hashed_password,
 )
-from starlette.concurrency import run_in_threadpool
-from src.errors import NotFound, NotAuthenticated, AlreadyExists, InvalidCredentials
 
 
 class UserService:
-
     ## checks , simple returns
 
     async def user_exists(self, email: str, session: AsyncSession):
@@ -30,66 +32,66 @@ class UserService:
         return True
 
     async def get_current_token(self, request: Request) -> uuid.UUID:
-                token = request.cookies.get("session")
-                if not token:
-                    raise NotAuthenticated()
-                return token
+        token = request.cookies.get("session")
+        if not token:
+            raise NotAuthenticated()
+        return token
 
     async def get_user_by_uid(self, user_uid: uuid.UUID, session: AsyncSession):
-            statement = select(User).where(User.uid == user_uid)
-            result = await session.exec(statement)
-            user_info = result.one_or_none()
-            if not user_info:
-                raise NotFound
-            return {
-                    "user_uid": str(user_info.uid),
-                    "email": user_info.email,
-                }
+        statement = select(User).where(User.uid == user_uid)
+        result = await session.exec(statement)
+        user_info = result.one_or_none()
+        if not user_info:
+            raise NotFound
+        return {
+            "user_uid": str(user_info.uid),
+            "email": user_info.email,
+        }
 
     async def get_user_uid_by_email(self, user_email: str, session: AsyncSession):
-            statement = select(User.uid).where(User.email == user_email)
-            result = await session.exec(statement)
-            result_uid = result.one_or_none()
-            if not result_uid:
-                return None
-            return result_uid
-    
-    async def check_user_password(
-            self, user_email: str, user_password: str, session: AsyncSession
-        ):
-            statement = select(User.password_hash).where(User.email == user_email)
-            result = await session.exec(statement)
-            hashed_password = result.one_or_none()
-            is_valid = await run_in_threadpool(verify_hashed_password, hashed_password, user_password)
-            if is_valid:
-                return True
-            else:
-                return False
+        statement = select(User.uid).where(User.email == user_email)
+        result = await session.exec(statement)
+        result_uid = result.one_or_none()
+        if not result_uid:
+            return None
+        return result_uid
+
+    async def check_user_password(self, user_email: str, user_password: str, session: AsyncSession):
+        statement = select(User.password_hash).where(User.email == user_email)
+        result = await session.exec(statement)
+        hashed_password = result.one_or_none()
+        is_valid = await run_in_threadpool(verify_hashed_password, hashed_password, user_password)
+        if is_valid:
+            return True
+        else:
+            return False
 
     async def get_user_uid_by_token_hash(self, token: str, session: AsyncSession):
 
         # user carries the unhashed token in the session and the loginsession table has the hashed version of it
 
-        token_hash = await run_in_threadpool(generate_hashed_token,token)
+        token_hash = await run_in_threadpool(generate_hashed_token, token)
 
-        statement = select(LoginSession.user_uid).where(LoginSession.token_hash == token_hash, LoginSession.expires_at > datetime.now(timezone.utc))
+        statement = select(LoginSession.user_uid).where(
+            LoginSession.token_hash == token_hash,
+            LoginSession.expires_at > datetime.now(timezone.utc),
+        )
         result = await session.exec(statement)
         response = result.one_or_none()
         if not response:
             raise NotAuthenticated()
         return response
 
-
     async def delete_session(self, token: str, session: AsyncSession):
 
         # again, get the token hash , because user carries unhashed token
 
-        token_hash = await run_in_threadpool(generate_hashed_token,token)
+        token_hash = await run_in_threadpool(generate_hashed_token, token)
 
         login_session = await session.get(LoginSession, token_hash)
 
         if not login_session:
-             raise NotAuthenticated()
+            raise NotAuthenticated()
 
         await session.delete(login_session)
         await session.commit()
@@ -109,8 +111,8 @@ class UserService:
         user_email = payload.email.strip().lower()
         user_password = payload.password
 
-        #check if the user exists
-        
+        # check if the user exists
+
         if await self.user_exists(user_email, session):
             raise AlreadyExists()
 
@@ -126,7 +128,6 @@ class UserService:
         await session.commit()
         return new_user
 
-
     async def add_cookie(self, response: JSONResponse, user_uid: uuid.UUID, session: AsyncSession):
 
         token = generate_token()
@@ -134,7 +135,11 @@ class UserService:
 
         # create the db table
 
-        new_login_session = LoginSession(token_hash=token_hash,user_uid=user_uid,expires_at=datetime.now(timezone.utc) + timedelta(days=30))
+        new_login_session = LoginSession(
+            token_hash=token_hash,
+            user_uid=user_uid,
+            expires_at=datetime.now(timezone.utc) + timedelta(days=30),
+        )
         session.add(new_login_session)
 
         # finally, add the cookie
@@ -146,7 +151,7 @@ class UserService:
             secure=Config.COOKIE_SECURE,
             samesite="lax",
             max_age=30 * 24 * 3600,
-            path="/"
+            path="/",
         )
 
         # commit the db changes at the end

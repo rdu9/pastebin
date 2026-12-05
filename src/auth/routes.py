@@ -1,12 +1,15 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Response
-from src.db.main import get_session
-from .schemas import UserCreateModel, UserLoginModel
-from sqlmodel.ext.asyncio.session import AsyncSession
-from .service import UserService
-from fastapi.responses import JSONResponse
-from .dependencies import get_current_user_uid
 import uuid
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi.responses import JSONResponse
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+from src.db.main import get_session
 from src.ratelimit import login_ratelimit, register_ratelimit
+
+from .dependencies import get_current_user_uid
+from .schemas import UserCreateModel, UserLoginModel
+from .service import UserService
 
 ## define routers , and service
 
@@ -15,10 +18,9 @@ auth_router = APIRouter()
 
 ## the actual endpoints
 
+
 @auth_router.post("/login", dependencies=[Depends(login_ratelimit)])
-async def login_user(
-    payload: UserLoginModel, session: AsyncSession = Depends(get_session)
-):
+async def login_user(payload: UserLoginModel, session: AsyncSession = Depends(get_session)):
 
     user_email = payload.email.strip().lower()
     user_password = payload.password
@@ -31,9 +33,7 @@ async def login_user(
 
     # user exists, now check its password
 
-    checked_password = await user_service.check_user_password(
-        user_email, user_password, session
-    )
+    checked_password = await user_service.check_user_password(user_email, user_password, session)
     if not checked_password:
         raise HTTPException(
             status_code=401, detail="User not found"
@@ -54,9 +54,7 @@ async def login_user(
 
 
 @auth_router.post("/register", dependencies=[Depends(register_ratelimit)])
-async def create_user(
-    payload: UserCreateModel, session: AsyncSession = Depends(get_session)
-):
+async def create_user(payload: UserCreateModel, session: AsyncSession = Depends(get_session)):
     response = await user_service.create_user(payload, session)
     return response
 
@@ -67,7 +65,7 @@ async def logout_user(
     token: str = Depends(user_service.get_current_token),
     session: AsyncSession = Depends(get_session),
 ):
-    await user_service.delete_session(token,session)
+    await user_service.delete_session(token, session)
     response.delete_cookie("session", path="/")
     return {}
 
@@ -78,4 +76,3 @@ async def me(
     session: AsyncSession = Depends(get_session),
 ):
     return await user_service.get_user_by_uid(user_uid, session)
-

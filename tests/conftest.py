@@ -22,9 +22,9 @@ from sqlalchemy import make_url, text
 from sqlmodel import SQLModel
 
 from src import app
+from src.celery_app import celery_app
 from src.db.main import async_engine
 from src.db.redis import redis_client
-from src.celery_app import celery_app
 
 celery_app.conf.task_always_eager = True
 celery_app.conf.task_eager_propagates = True
@@ -42,9 +42,7 @@ async def _create_test_database():
         database=_env.get("POSTGRES_DB", "postgres"),
     )
     try:
-        exists = await conn.fetchval(
-            "SELECT 1 FROM pg_database WHERE datname = $1", url.database
-        )
+        exists = await conn.fetchval("SELECT 1 FROM pg_database WHERE datname = $1", url.database)
         if not exists:
             await conn.execute(f'CREATE DATABASE "{url.database}"')
     finally:
@@ -91,13 +89,9 @@ async def client(make_client):
 
 
 async def login_as(client: AsyncClient, email: str) -> AsyncClient:
-    r = await client.post(
-        "/api/v1/auth/register", json={"email": email, "password": TEST_PASSWORD}
-    )
+    r = await client.post("/api/v1/auth/register", json={"email": email, "password": TEST_PASSWORD})
     assert r.status_code == 200, r.text
-    r = await client.post(
-        "/api/v1/auth/login", json={"email": email, "password": TEST_PASSWORD}
-    )
+    r = await client.post("/api/v1/auth/login", json={"email": email, "password": TEST_PASSWORD})
     assert r.status_code == 200, r.text
     return client
 

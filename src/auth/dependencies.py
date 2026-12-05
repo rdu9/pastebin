@@ -1,26 +1,26 @@
-from src.db.models import LoginSession
-from fastapi import Request, Depends
-from sqlmodel.ext.asyncio.session import AsyncSession
 from datetime import datetime, timezone
+
+from fastapi import Depends, Request
 from sqlmodel import select
+from sqlmodel.ext.asyncio.session import AsyncSession
+from starlette.concurrency import run_in_threadpool
+
+from src.db.main import get_session
+from src.db.models import LoginSession
+from src.errors import NotAuthenticated
+
 from .security import (
     generate_hashed_token,
 )
-from starlette.concurrency import run_in_threadpool
-from src.errors import NotAuthenticated
-from src.db.main import get_session
 
 
-async def get_current_user_uid(
-    request: Request, session: AsyncSession = Depends(get_session)
-):
+async def get_current_user_uid(request: Request, session: AsyncSession = Depends(get_session)):
 
     token = request.cookies.get("session")
     if not token:
         raise NotAuthenticated()
 
     token_hash = await run_in_threadpool(generate_hashed_token, token)
-
 
     statement = select(LoginSession.user_uid).where(
         LoginSession.token_hash == token_hash,
@@ -35,9 +35,7 @@ async def get_current_user_uid(
 
 
 # same as the current user, but is now optional and returns none
-async def get_optional_user_uid(
-    request: Request, session: AsyncSession = Depends(get_session)
-):
+async def get_optional_user_uid(request: Request, session: AsyncSession = Depends(get_session)):
 
     token = request.cookies.get("session")
     if not token:

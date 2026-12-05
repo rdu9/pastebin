@@ -1,16 +1,19 @@
-from src.db.models import Paste, Visibility, Image, ImageStatus, PasteRevision
-from sqlmodel.ext.asyncio.session import AsyncSession
-from sqlmodel import select, or_
 import uuid
 from datetime import datetime, timedelta, timezone
-from .schemas import PasteCreateModel, PasteUpdateModel, RevisionVisibilityModel
-from src.errors import NotFound, Forbidden, TooLarge
+
 from fastapi.responses import PlainTextResponse
-from starlette.concurrency import run_in_threadpool
-from src.storage import s3_internal
-from src.config import Config
-from src.db.redis import record_view
 from sqlalchemy import func
+from sqlmodel import or_, select
+from sqlmodel.ext.asyncio.session import AsyncSession
+from starlette.concurrency import run_in_threadpool
+
+from src.config import Config
+from src.db.models import Image, ImageStatus, Paste, PasteRevision, Visibility
+from src.db.redis import record_view
+from src.errors import Forbidden, NotFound, TooLarge
+from src.storage import s3_internal
+
+from .schemas import PasteCreateModel, PasteUpdateModel, RevisionVisibilityModel
 
 # define global variables
 MAX_PASTE_BYTES = 512 * 1024
@@ -30,13 +33,10 @@ def calculate_expires_in(expires_in: str) -> datetime | None:
 
 
 class PasteService:
-
     async def delete_with_images(self, paste: Paste, session: AsyncSession):
         rows = (
             await session.exec(
-                select(Image.object_key, Image.thumb_key).where(
-                    Image.paste_uid == paste.uid
-                )
+                select(Image.object_key, Image.thumb_key).where(Image.paste_uid == paste.uid)
             )
         ).all()
         await session.delete(paste)
@@ -106,10 +106,7 @@ class PasteService:
         if not response_paste:
             raise NotFound()
 
-        if (
-            response_paste.visibility == Visibility.private
-            and response_paste.owner_uid != user_uid
-        ):
+        if response_paste.visibility == Visibility.private and response_paste.owner_uid != user_uid:
             raise NotFound()
 
         return response_paste
@@ -180,10 +177,7 @@ class PasteService:
 
         # check the visibility
 
-        if (
-            response_paste.visibility == Visibility.private
-            and response_paste.owner_uid != user_uid
-        ):
+        if response_paste.visibility == Visibility.private and response_paste.owner_uid != user_uid:
             raise NotFound()
 
         # delete the paste
@@ -210,12 +204,8 @@ class PasteService:
         )
 
     # user must be logged in here, in order to delete any paste
-    async def delete_paste(
-        self, paste_uid: uuid.UUID, user_uid: uuid.UUID, session: AsyncSession
-    ):
-        statement = select(Paste).where(
-            Paste.uid == paste_uid, Paste.owner_uid == user_uid
-        )
+    async def delete_paste(self, paste_uid: uuid.UUID, user_uid: uuid.UUID, session: AsyncSession):
+        statement = select(Paste).where(Paste.uid == paste_uid, Paste.owner_uid == user_uid)
         result = await session.exec(statement)
         paste_to_delete = result.one_or_none()
         if not paste_to_delete:
@@ -281,9 +271,7 @@ class PasteService:
                     Paste.expires_at > datetime.now(timezone.utc),
                 ),
             )
-            .order_by(
-                func.ts_rank(Paste.search_vector, query).desc(), Paste.created_at.desc()
-            )
+            .order_by(func.ts_rank(Paste.search_vector, query).desc(), Paste.created_at.desc())
             .offset((page - 1) * PAGE_SIZE)
             .limit(PAGE_SIZE)
         )
@@ -301,9 +289,7 @@ class PasteService:
             for paste in pastes
         ]
 
-    async def get_user_pastes(
-        self, page: int, user_uid: uuid.UUID, session: AsyncSession
-    ):
+    async def get_user_pastes(self, page: int, user_uid: uuid.UUID, session: AsyncSession):
 
         statement = (
             select(

@@ -12,6 +12,7 @@ from src.errors import RateLimited
 
 logger = structlog.get_logger()
 
+
 class RateLimiter:
     def __init__(self, limit: int, window: int, name: str):
         self.limit = limit
@@ -35,9 +36,10 @@ class RateLimiter:
             retry_after = self.window - int(time.time()) % self.window
             raise RateLimited(headers={"Retry-After": str(retry_after)})
 
-login_ratelimit = RateLimiter(limit=5,window=60,name="LOGIN")
-register_ratelimit = RateLimiter(limit=3,window=3600,name="REGISTER")
-pastes_ratelimit = RateLimiter(limit=10,window=60,name="PASTES")
-images_upload_ratelimit = RateLimiter(limit=10,window=3600,name="IMAGES_UPLOAD")
-pastes_report_ratelimit = RateLimiter(limit=5,window=3600,name="PASTES_REPORT")
-search_ratelimit = RateLimiter(limit=30,window=60,name="SEARCH")
+
+login_ratelimit = RateLimiter(limit=5, window=60, name="LOGIN")
+register_ratelimit = RateLimiter(limit=3, window=3600, name="REGISTER")
+pastes_ratelimit = RateLimiter(limit=10, window=60, name="PASTES")
+images_upload_ratelimit = RateLimiter(limit=10, window=3600, name="IMAGES_UPLOAD")
+pastes_report_ratelimit = RateLimiter(limit=5, window=3600, name="PASTES_REPORT")
+search_ratelimit = RateLimiter(limit=30, window=60, name="SEARCH")

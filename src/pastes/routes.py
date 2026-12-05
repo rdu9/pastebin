@@ -1,17 +1,20 @@
-from fastapi import APIRouter, Depends, Query, Request
-from src.db.main import get_session
-from .schemas import PasteCreateModel, PasteUpdateModel, RevisionVisibilityModel
-from sqlmodel.ext.asyncio.session import AsyncSession
-from .service import PasteService
-from src.auth.dependencies import get_optional_user_uid,get_current_user_uid
 import uuid
+
+from fastapi import APIRouter, Depends, Query, Request
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+from src.auth.dependencies import get_current_user_uid, get_optional_user_uid
+from src.db.main import get_session
 from src.ratelimit import pastes_ratelimit, search_ratelimit
+
+from .schemas import PasteCreateModel, PasteUpdateModel, RevisionVisibilityModel
+from .service import PasteService
 
 pastes_router = APIRouter()
 pastes_service = PasteService()
 
 
-@pastes_router.post("/",dependencies=[Depends(pastes_ratelimit)])
+@pastes_router.post("/", dependencies=[Depends(pastes_ratelimit)])
 async def create_paste(
     payload: PasteCreateModel,
     user_uid: uuid.UUID | None = Depends(get_optional_user_uid),
@@ -19,6 +22,7 @@ async def create_paste(
 ):
     response = await pastes_service.create_paste(payload, user_uid, session)
     return response
+
 
 @pastes_router.get("/search", dependencies=[Depends(search_ratelimit)])
 async def search_pastes(
@@ -38,7 +42,7 @@ async def view_paste_with_images(
     session: AsyncSession = Depends(get_session),
 ):
     viewer = str(user_uid) if user_uid else request.client.host
-    response = await pastes_service.view_paste_with_images(paste_uid, user_uid, viewer,session)
+    response = await pastes_service.view_paste_with_images(paste_uid, user_uid, viewer, session)
     return response
 
 
@@ -58,17 +62,19 @@ async def get_raw_paste(
     user_uid: uuid.UUID | None = Depends(get_optional_user_uid),
     session: AsyncSession = Depends(get_session),
 ):
-    response = await pastes_service.get_raw_paste(paste_uid,user_uid,session)
+    response = await pastes_service.get_raw_paste(paste_uid, user_uid, session)
     return response
+
 
 @pastes_router.delete("/{paste_uid}")
 async def delete_paste(
     paste_uid: uuid.UUID,
     user_uid: uuid.UUID | None = Depends(get_current_user_uid),
-    session: AsyncSession = Depends(get_session)
+    session: AsyncSession = Depends(get_session),
 ):
-    response = await pastes_service.delete_paste(paste_uid,user_uid,session)
+    response = await pastes_service.delete_paste(paste_uid, user_uid, session)
     return response
+
 
 @pastes_router.get("/")
 async def list_public_pastes(
@@ -78,24 +84,27 @@ async def list_public_pastes(
     response = await pastes_service.list_public_pages(page, session)
     return response
 
+
 @pastes_router.get("/me/pastes")
 async def get_user_pastes(
-    page: int = Query(1,ge=1),
+    page: int = Query(1, ge=1),
     user_uid: uuid.UUID | None = Depends(get_current_user_uid),
-    session: AsyncSession = Depends(get_session)
+    session: AsyncSession = Depends(get_session),
 ):
-    response = await pastes_service.get_user_pastes(page, user_uid,session)
+    response = await pastes_service.get_user_pastes(page, user_uid, session)
     return response
+
 
 @pastes_router.put("/{paste_uid}", dependencies=[Depends(pastes_ratelimit)])
 async def edit_paste(
-    paste_uid: uuid.UUID,                          
-    payload: PasteUpdateModel,                     
+    paste_uid: uuid.UUID,
+    payload: PasteUpdateModel,
     user_uid: uuid.UUID = Depends(get_current_user_uid),
     session: AsyncSession = Depends(get_session),
 ):
     response = await pastes_service.update_paste(paste_uid, payload, user_uid, session)
     return response
+
 
 @pastes_router.get("/{paste_uid}/revisions")
 async def list_revisions(
@@ -126,5 +135,7 @@ async def set_revision_visibility(
     user_uid: uuid.UUID = Depends(get_current_user_uid),
     session: AsyncSession = Depends(get_session),
 ):
-    response = await pastes_service.set_revision_visibility(paste_uid, number, payload, user_uid, session)
+    response = await pastes_service.set_revision_visibility(
+        paste_uid, number, payload, user_uid, session
+    )
     return response

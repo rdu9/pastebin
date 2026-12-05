@@ -1,20 +1,22 @@
-from src.db.models import Paste, Image, ImageStatus, Visibility
-from sqlmodel.ext.asyncio.session import AsyncSession
-from sqlmodel import select, or_
 import uuid
-from src.config import Config
 from datetime import datetime, timezone
-from .schemas import UploadUrlRequest, MAX_IMAGE_BYTES
-from src.errors import NotFound, Forbidden
-from src.storage import s3_public
+
 from botocore.exceptions import ClientError
-from src.storage import s3_internal
+from sqlmodel import or_, select
+from sqlmodel.ext.asyncio.session import AsyncSession
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import RedirectResponse
+
+from src.config import Config
+from src.db.models import Image, ImageStatus, Paste, Visibility
+from src.errors import Forbidden, NotFound
+from src.storage import s3_internal, s3_public
 from src.tasks import process_image
 
-class ImageService:
+from .schemas import MAX_IMAGE_BYTES, UploadUrlRequest
 
+
+class ImageService:
     ## sevices that talk straight to garage api
 
     async def configure_image(
@@ -53,7 +55,7 @@ class ImageService:
             "fields": post["fields"],
         }
 
-    async def confirm_and_queue(self, found_image: Image ,object_key: str, session: AsyncSession):
+    async def confirm_and_queue(self, found_image: Image, object_key: str, session: AsyncSession):
         try:
             head = await run_in_threadpool(
                 s3_internal.head_object, Bucket=Config.S3_BUCKET, Key=object_key
@@ -68,10 +70,10 @@ class ImageService:
     async def fetch_the_image(self, object_key: str):
         url = s3_public.generate_presigned_url(
             "get_object",
-            Params = {"Bucket": Config.S3_BUCKET, "Key": object_key},
+            Params={"Bucket": Config.S3_BUCKET, "Key": object_key},
             ExpiresIn=300,
         )
-        return RedirectResponse(url,status_code=302)
+        return RedirectResponse(url, status_code=302)
 
     ## api services
 
@@ -107,38 +109,40 @@ class ImageService:
     async def complete_upload(
         self, image_uid: uuid.UUID, user_uid: uuid.UUID, session: AsyncSession
     ):
-        statement = select(Image).join(Paste, Paste.uid == Image.paste_uid).where(
-            Image.uid == image_uid,
-            Paste.owner_uid == user_uid,
-            Image.status == ImageStatus.pending,
+        statement = (
+            select(Image)
+            .join(Paste, Paste.uid == Image.paste_uid)
+            .where(
+                Image.uid == image_uid,
+                Paste.owner_uid == user_uid,
+                Image.status == ImageStatus.pending,
+            )
         )
         result = await session.exec(statement)
         found_image = result.one_or_none()
         if not found_image:
             raise NotFound()
 
-
         # check if the image was found inside of garage,and let it return the data / raise the error
 
         image_object_key = found_image.object_key
 
-        image_in_garage = await self.confirm_and_queue(found_image,image_object_key,session)
+        image_in_garage = await self.confirm_and_queue(found_image, image_object_key, session)
         return image_in_garage
 
-    async def view_image(self,image_uid: uuid.UUID, thumb: bool , user_uid: uuid.UUID | None, session: AsyncSession):
+    async def view_image(
+        self, image_uid: uuid.UUID, thumb: bool, user_uid: uuid.UUID | None, session: AsyncSession
+    ):
 
         # fetch both the image and the paste in one query, and then unpack them into 2 variables
-        
+
         statement = (
-            select(Image,Paste)
+            select(Image, Paste)
             .join(Paste, Paste.uid == Image.paste_uid)
             .where(
                 Image.uid == image_uid,
                 Image.status == ImageStatus.ready,
-                or_(
-                    Paste.expires_at.is_(None),
-                    Paste.expires_at > datetime.now(timezone.utc)
-                )
+                or_(Paste.expires_at.is_(None), Paste.expires_at > datetime.now(timezone.utc)),
             )
         )
 
@@ -166,4 +170,3 @@ class ImageService:
 
         fetched_image = await self.fetch_the_image(object_key)
         return fetched_image
-        
