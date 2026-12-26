@@ -11,7 +11,12 @@ def _client(endpoint: str):
         region_name=Config.S3_REGION,
         aws_access_key_id=Config.S3_ACCESS_KEY,
         aws_secret_access_key=Config.S3_SECRET_KEY,
-        config=BotoConfig(s3={"addressing_style": "path"}),
+        config=BotoConfig(
+            s3={"addressing_style": "path"},
+            connect_timeout=5,
+            read_timeout=10,
+            retries={"total_max_attempts": 2},
+        ),
     )
 
 

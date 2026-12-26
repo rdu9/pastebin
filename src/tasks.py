@@ -3,7 +3,7 @@ from io import BytesIO
 
 import redis
 import structlog
-from botocore.exceptions import EndpointConnectionError
+from botocore.exceptions import ConnectTimeoutError, EndpointConnectionError, ReadTimeoutError
 from PIL import Image as PILImage
 from PIL import ImageOps, UnidentifiedImageError
 from sqlmodel import select, update
@@ -40,7 +40,11 @@ def ping() -> str:
 ## real app tasks
 
 
-@celery_app.task(autoretry_for=(EndpointConnectionError,), retry_backoff=True, max_retries=5)
+@celery_app.task(
+    autoretry_for=(ConnectTimeoutError, EndpointConnectionError, ReadTimeoutError),
+    retry_backoff=True,
+    max_retries=5,
+)
 def process_image(image_uid: str) -> None:
 
     # set up the sync session
